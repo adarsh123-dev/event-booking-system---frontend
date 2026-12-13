@@ -6,17 +6,27 @@ function MyBookings() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
 
   const fetchBookings = async () => {
     try {
       const response = await api.get('/bookings/my');
+
+      if (!Array.isArray(response.data)) {
+        throw new Error('Invalid booking data received.');
+      }
+
       setBookings(response.data);
+      setMessage('');
+      setMessageType('');
     } catch (error) {
       setMessage(
         error.response?.data?.message ||
+        error.message ||
         'Unable to load bookings. Please login first.'
       );
+      setMessageType('error');
     } finally {
       setLoading(false);
     }
@@ -27,6 +37,8 @@ function MyBookings() {
   }, []);
 
   const cancelBooking = async (bookingId) => {
+    if (cancellingId !== null) return;
+
     const confirmed = window.confirm(
       'Are you sure you want to cancel this booking?'
     );
@@ -36,18 +48,26 @@ function MyBookings() {
     try {
       setCancellingId(bookingId);
       setMessage('');
+      setMessageType('');
 
       await api.put(`/bookings/${bookingId}/cancel`);
 
       setMessage('Booking cancelled successfully!');
+      setMessageType('success');
 
       await fetchBookings();
+
+      // Keep the success message after refreshing bookings.
+      setMessage('Booking cancelled successfully!');
+      setMessageType('success');
 
     } catch (error) {
       setMessage(
         error.response?.data?.message ||
+        error.response?.data?.error ||
         'Cancellation failed. Please try again.'
       );
+      setMessageType('error');
     } finally {
       setCancellingId(null);
     }
@@ -72,13 +92,11 @@ function MyBookings() {
   return (
     <div className="booking-history-page">
 
-      {/* Header */}
       <section className="history-header">
         <h1>My Bookings</h1>
         <p>Manage your event tickets and booking history.</p>
       </section>
 
-      {/* Statistics */}
       <section className="booking-stats">
 
         <div className="stat-card">
@@ -98,20 +116,31 @@ function MyBookings() {
 
       </section>
 
-      {/* Booking List */}
       <section className="events-container">
 
         <h2>Booking History</h2>
 
         {message && (
-          <p className="booking-history-message">{message}</p>
+          <p className={`booking-history-message ${messageType}`}>
+            {message}
+          </p>
         )}
 
         {bookings.length === 0 ? (
-          <div className="empty-bookings">
-            <h2>No Bookings Yet</h2>
-            <p>Your event booking history will appear here.</p>
-          </div>
+
+          messageType === 'error' ? (
+            <div className="empty-bookings">
+              <h2>Unable to Load Bookings</h2>
+              <p>Please check your login and try again.</p>
+              <button onClick={fetchBookings}>Try Again</button>
+            </div>
+          ) : (
+            <div className="empty-bookings">
+              <h2>No Bookings Yet</h2>
+              <p>Your event booking history will appear here.</p>
+            </div>
+          )
+
         ) : (
 
           <div className="events-grid">
@@ -141,27 +170,23 @@ function MyBookings() {
                 <div className="history-details">
 
                   <p>
-                    <strong>Customer:</strong>
-                    {booking.customerName}
+                    <strong>Customer:</strong> {booking.customerName}
                   </p>
 
                   <p>
-                    <strong>Email:</strong>
-                    {booking.customerEmail}
+                    <strong>Email:</strong> {booking.customerEmail}
                   </p>
 
                   <p>
-                    <strong>Venue:</strong>
-                    {booking.venue}
+                    <strong>Venue:</strong> {booking.venue}
                   </p>
 
                   <p>
-                    <strong>Tickets:</strong>
-                    {booking.quantity}
+                    <strong>Tickets:</strong> {booking.quantity}
                   </p>
 
                   <p>
-                    <strong>Booking Date:</strong>
+                    <strong>Booking Date:</strong>{' '}
                     {booking.bookingDate
                       ? new Date(booking.bookingDate).toLocaleString()
                       : 'Not available'}
@@ -174,14 +199,14 @@ function MyBookings() {
                   <div>
                     <span>Total Amount</span>
                     <h3>
-                      ₹{Number(booking.totalAmount).toFixed(2)}
+                      ₹{Number(booking.totalAmount || 0).toFixed(2)}
                     </h3>
                   </div>
 
                   {booking.status === 'CONFIRMED' && (
                     <button
                       onClick={() => cancelBooking(booking.bookingId)}
-                      disabled={cancellingId === booking.bookingId}
+                      disabled={cancellingId !== null}
                       className="cancel-booking-btn"
                     >
                       {cancellingId === booking.bookingId

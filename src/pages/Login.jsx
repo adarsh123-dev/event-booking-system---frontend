@@ -12,22 +12,59 @@ function Login() {
   });
 
   const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
+    const { name, value } = e.target;
+
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value
+    }));
+
+    setMessage('');
+    setMessageType('');
+  };
+
+  const validateForm = () => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(formData.email.trim())) {
+      return 'Please enter a valid email address.';
+    }
+
+    if (!formData.password.trim()) {
+      return 'Please enter your password.';
+    }
+
+    return '';
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setMessage('');
+
+    if (loading) return;
+
+    const validationError = validateForm();
+
+    if (validationError) {
+      setMessage(validationError);
+      setMessageType('error');
+      return;
+    }
 
     try {
-      await loginUser(formData);
+      setLoading(true);
+      setMessage('');
+
+      await loginUser({
+        email: formData.email.trim(),
+        password: formData.password
+      });
 
       setMessage('Login successful!');
+      setMessageType('success');
 
       setTimeout(() => {
         navigate('/events');
@@ -35,8 +72,15 @@ function Login() {
 
     } catch (error) {
       setMessage(
-        error.response?.data?.message || 'Invalid email or password.'
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        'Invalid email or password. Please try again.'
       );
+
+      setMessageType('error');
+
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -45,6 +89,7 @@ function Login() {
       <h2>Welcome Back</h2>
 
       <form onSubmit={handleSubmit}>
+
         <input
           type="email"
           name="email"
@@ -63,10 +108,17 @@ function Login() {
           required
         />
 
-        <button type="submit">Login</button>
-      </form>
+        {message && (
+          <p className={`login-message ${messageType}`}>
+            {message}
+          </p>
+        )}
 
-      <p>{message}</p>
+        <button type="submit" disabled={loading}>
+          {loading ? 'Logging in...' : 'Login'}
+        </button>
+
+      </form>
 
       <p>
         Don't have an account? <Link to="/register">Register</Link>

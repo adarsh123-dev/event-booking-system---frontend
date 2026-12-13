@@ -8,8 +8,9 @@ function Booking() {
   const navigate = useNavigate();
 
   const [event, setEvent] = useState(null);
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState('1');
   const [message, setMessage] = useState('');
+  const [messageType, setMessageType] = useState('');
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
 
@@ -17,12 +18,19 @@ function Booking() {
   useEffect(() => {
     const fetchEvent = async () => {
       try {
+        setFetching(true);
+        setMessage('');
+
         const response = await api.get(`/events/${eventId}`);
         setEvent(response.data);
+
       } catch (error) {
         setMessage(
-          error.response?.data?.message || 'Unable to load event details.'
+          error.response?.data?.message ||
+          'Unable to load event details.'
         );
+        setMessageType('error');
+
       } finally {
         setFetching(false);
       }
@@ -36,18 +44,50 @@ function Booking() {
     ? Number(event.ticketPrice) * Number(quantity)
     : 0;
 
+  // Validate booking form
+  const validateBooking = () => {
+    const tickets = Number(quantity);
+
+    if (!Number.isInteger(tickets) || tickets < 1) {
+      return 'Please enter a valid ticket quantity.';
+    }
+
+    if (tickets > event.availableSeats) {
+      return 'Not enough tickets available.';
+    }
+
+    if (new Date(event.eventDate) <= new Date()) {
+      return 'This event is no longer available for booking.';
+    }
+
+    if (!Number.isFinite(Number(event.ticketPrice)) ||
+        Number(event.ticketPrice) < 0) {
+      return 'Invalid ticket price.';
+    }
+
+    return '';
+  };
+
   // Handle booking
   const handleBooking = async (e) => {
     e.preventDefault();
-    setMessage('');
 
-    if (!event || quantity < 1) {
-      setMessage('Please select a valid ticket quantity.');
+    if (loading) return;
+
+    setMessage('');
+    setMessageType('');
+
+    if (!event) {
+      setMessage('Event details are unavailable.');
+      setMessageType('error');
       return;
     }
 
-    if (quantity > event.availableSeats) {
-      setMessage('Not enough tickets available.');
+    const validationError = validateBooking();
+
+    if (validationError) {
+      setMessage(validationError);
+      setMessageType('error');
       return;
     }
 
@@ -60,6 +100,7 @@ function Booking() {
       });
 
       setMessage('Booking confirmed successfully!');
+      setMessageType('success');
 
       setTimeout(() => {
         navigate('/my-bookings');
@@ -68,8 +109,14 @@ function Booking() {
     } catch (error) {
       setMessage(
         error.response?.data?.message ||
-        'Booking failed. Please try again.'
+        error.response?.data?.error ||
+        (error.response?.status === 401
+          ? 'Your session has expired. Please login again.'
+          : 'Booking failed. Please try again.')
       );
+
+      setMessageType('error');
+
     } finally {
       setLoading(false);
     }
@@ -88,6 +135,7 @@ function Booking() {
       <div className="booking-container">
         <h2>Event not found</h2>
         <p>{message}</p>
+
         <button onClick={() => navigate('/events')}>
           Back to Events
         </button>
@@ -136,20 +184,26 @@ function Booking() {
           <h2>Ticket Details</h2>
 
           <label>Ticket Price</label>
+
           <h3 className="booking-price">
             ₹{Number(event.ticketPrice).toFixed(2)}
           </h3>
 
-          <label htmlFor="quantity">Number of Tickets</label>
+          <label htmlFor="quantity">
+            Number of Tickets
+          </label>
 
           <input
             id="quantity"
             type="number"
             min="1"
             max={event.availableSeats}
+            step="1"
             value={quantity}
             onChange={(e) => {
-              setQuantity(Math.max(1, Number(e.target.value)));
+              setQuantity(e.target.value);
+              setMessage('');
+              setMessageType('');
             }}
             required
             disabled={loading || event.availableSeats <= 0}
@@ -161,17 +215,30 @@ function Booking() {
           </div>
 
           {event.availableSeats <= 0 && (
-            <p>Sorry, this event is sold out.</p>
+            <p className="booking-error">
+              Sorry, this event is sold out.
+            </p>
+          )}
+
+          {message && (
+            <p className={`booking-feedback ${messageType}`}>
+              {message}
+            </p>
           )}
 
           <button
             type="submit"
-            disabled={loading || event.availableSeats <= 0}
+            disabled={
+              loading ||
+              event.availableSeats <= 0 ||
+              !quantity ||
+              !Number.isInteger(Number(quantity)) ||
+              Number(quantity) < 1 ||
+              Number(quantity) > event.availableSeats
+            }
           >
             {loading ? 'Processing...' : 'Confirm Booking'}
           </button>
-
-          <p className="booking-message">{message}</p>
 
         </form>
       </div>

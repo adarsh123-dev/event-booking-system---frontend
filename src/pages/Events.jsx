@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axiosConfig';
@@ -10,37 +9,102 @@ function Events() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const fetchEvents = async () => {
-      try {
-        const response = await api.get('/events');
-        setEvents(response.data);
-      } catch (err) {
-        setError(
-          err.response?.data?.message ||
-          'Unable to load events. Please login first.'
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
+  const [filters, setFilters] = useState({
+    keyword: '',
+    venue: '',
+    category: '',
+    startDate: '',
+    endDate: '',
+    minPrice: '',
+    maxPrice: ''
+  });
 
+  const [searching, setSearching] = useState(false);
+
+  const fetchEvents = async (searchFilters = null) => {
+    try {
+      setError('');
+      setSearching(true);
+
+      const hasFilters = searchFilters &&
+        Object.values(searchFilters).some(value => value !== '');
+
+      const response = hasFilters
+        ? await api.get('/events/search', {
+            params: Object.fromEntries(
+              Object.entries(searchFilters).filter(
+                ([, value]) => value !== ''
+              )
+            )
+          })
+        : await api.get('/events');
+
+      setEvents(response.data);
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        'Unable to load events. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+      setSearching(false);
+    }
+  };
+
+  useEffect(() => {
     fetchEvents();
   }, []);
+
+  const handleChange = (e) => {
+    setFilters({
+      ...filters,
+      [e.target.name]: e.target.value
+    });
+  };
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+
+    if (
+      filters.minPrice !== '' &&
+      filters.maxPrice !== '' &&
+      Number(filters.minPrice) > Number(filters.maxPrice)
+    ) {
+      setError('Minimum price cannot exceed maximum price.');
+      return;
+    }
+
+    if (
+      filters.startDate &&
+      filters.endDate &&
+      filters.startDate > filters.endDate
+    ) {
+      setError('Start date cannot be after end date.');
+      return;
+    }
+
+    fetchEvents(filters);
+  };
+
+  const handleClear = () => {
+    const emptyFilters = {
+      keyword: '',
+      venue: '',
+      category: '',
+      startDate: '',
+      endDate: '',
+      minPrice: '',
+      maxPrice: ''
+    };
+
+    setFilters(emptyFilters);
+    fetchEvents(emptyFilters);
+  };
 
   if (loading) {
     return (
       <div className="events-container">
         <h2>Discovering amazing events...</h2>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="events-container">
-        <h2>Unable to load events</h2>
-        <p>{error}</p>
       </div>
     );
   }
@@ -60,13 +124,13 @@ function Events() {
       <section className="event-stats">
         <div>
           <h2>{events.length}</h2>
-          <p>Total Events</p>
+          <p>Matching Events</p>
         </div>
 
         <div>
           <h2>
             {events.reduce(
-              (total, event) => total + event.availableSeats,
+              (total, event) => total + (event.availableSeats || 0),
               0
             )}
           </h2>
@@ -75,17 +139,117 @@ function Events() {
       </section>
 
       <section className="events-container">
+
+        <h2 className="event-search-title">
+          Find Your Event
+        </h2>
+
+        <form className="event-search-form" onSubmit={handleSearch}>
+
+          <input
+            type="text"
+            name="keyword"
+            placeholder="Search event name or description"
+            value={filters.keyword}
+            onChange={handleChange}
+          />
+
+          <input
+            type="text"
+            name="venue"
+            placeholder="Enter venue"
+            value={filters.venue}
+            onChange={handleChange}
+          />
+
+          <input
+            type="text"
+            name="category"
+            placeholder="Enter category (e.g. Technology)"
+            value={filters.category}
+            onChange={handleChange}
+          />
+
+          <div className="event-filter-field">
+            <label htmlFor="event-start-date">Start Date</label>
+            <input
+              id="event-start-date"
+              type="datetime-local"
+              name="startDate"
+              value={filters.startDate}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div className="event-filter-field">
+            <label htmlFor="event-end-date">End Date</label>
+            <input
+              id="event-end-date"
+              type="datetime-local"
+              name="endDate"
+              value={filters.endDate}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div className="event-filter-field">
+            <label htmlFor="event-min-price">Minimum Price</label>
+            <input
+              id="event-min-price"
+              type="number"
+              name="minPrice"
+              placeholder="Minimum price"
+              min="0"
+              value={filters.minPrice}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div className="event-filter-field">
+            <label htmlFor="event-max-price">Maximum Price</label>
+            <input
+              id="event-max-price"
+              type="number"
+              name="maxPrice"
+              placeholder="Maximum price"
+              min="0"
+              value={filters.maxPrice}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div className="event-filter-buttons">
+            <button
+              type="submit"
+              className="event-search-button"
+              disabled={searching}
+            >
+              {searching ? 'Searching...' : 'Search Events'}
+            </button>
+
+            <button
+              type="button"
+              className="event-clear-button"
+              onClick={handleClear}
+            >
+              Clear Filters
+            </button>
+          </div>
+
+        </form>
+
+        {error && <p className="error-message">{error}</p>}
+
         <h2>All Events</h2>
 
         <div className="events-grid">
 
           {events.length === 0 ? (
-            <p>No events available right now.</p>
+            <p>No matching events found.</p>
           ) : (
             events.map((event) => (
               <div className="event-card" key={event.id}>
 
-                {/* Event Poster */}
                 {event.imageUrl ? (
                   <img
                     src={`http://localhost:8091${event.imageUrl}`}
@@ -104,7 +268,7 @@ function Events() {
 
                 <div className="event-card-top">
                   <span className="event-label">
-                    LIVE EVENT
+                    {event.category || 'LIVE EVENT'}
                   </span>
 
                   <span
@@ -153,9 +317,7 @@ function Events() {
                   </div>
 
                   <button
-                    onClick={() =>
-                      navigate(`/booking/${event.id}`)
-                    }
+                    onClick={() => navigate(`/booking/${event.id}`)}
                     disabled={event.availableSeats <= 0}
                   >
                     {event.availableSeats > 0
