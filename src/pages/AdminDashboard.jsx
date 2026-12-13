@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axiosConfig';
 
+const BACKEND_URL =
+  'https://event-booking-system-backend-5hkn.onrender.com';
+
 const emptyForm = {
   eventName: '',
   description: '',
@@ -65,6 +68,7 @@ function AdminDashboard() {
         error.message ||
         'Unable to load events.'
       );
+
       return false;
 
     } finally {
@@ -125,7 +129,10 @@ function AdminDashboard() {
     setPreviewUrl('');
 
     const fileInput = document.getElementById('eventImage');
-    if (fileInput) fileInput.value = '';
+
+    if (fileInput) {
+      fileInput.value = '';
+    }
   };
 
   // Validate event form
@@ -278,7 +285,7 @@ function AdminDashboard() {
 
     setPreviewUrl(
       event.imageUrl
-        ? `http://localhost:8091${event.imageUrl}`
+        ? `${BACKEND_URL}${event.imageUrl}`
         : ''
     );
 
@@ -550,7 +557,7 @@ function AdminDashboard() {
 
               {event.imageUrl && (
                 <img
-                  src={`http://localhost:8091${event.imageUrl}`}
+                  src={`${BACKEND_URL}${event.imageUrl}`}
                   alt={event.eventName}
                   style={{
                     width: '100%',
